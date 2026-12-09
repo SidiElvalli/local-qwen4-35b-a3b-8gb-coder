@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+*.lock
+*.log
+.ensure_lmstudio_fast.lock
+.gpu_lease.json
+.gpu_media_lease.json
+.lmstudio-coder-gpu-lease.json
+.DS_Store
+Thumbs.db
+mcp_config.json
+.env

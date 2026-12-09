@@ -1,0 +1,10 @@
+{
+  "name": "local-qwen4-35b-a3b-8gb-coder",
+  "version": "2.2.2",
+  "description": "Run Qwen4 35B-A3B (Q4_K_M MoE + 14 GB lazy mmap Engram + MTP n-max=2) at ~40-45 tok/s on 8 GB VRAM with Harness v2.2.2 (AST + Ruff + BasedPyright + TDD verify_cmd auto-repair).",
+  "author": "Community Contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SidiElvalli/local-qwen4-35b-a3b-8gb-coder"
+  }
+}

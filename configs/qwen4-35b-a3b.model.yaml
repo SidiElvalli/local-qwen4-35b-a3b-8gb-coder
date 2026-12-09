@@ -1,0 +1,168 @@
+# Optimized LM Studio model.yaml profile for Qwen4-35B-A3B (Q4_K_M MoE + Engram) on 8 GB VRAM.
+# Achieves ~40-45 tok/s warm decode (~5.8s cold load, ~7.1-7.55 GB VRAM, ~21.6 GB RAM working set)
+# by streaming the 14.08 GB Engram table lazily via mmap from NVMe, pinning attention/DeltaNet/KV
+# + 7 MoE layers on GPU, and enabling MTP speculative decoding (draft-mtp, n-max=2, ~78% accept).
+#
+# Place under:
+#   Windows:     %USERPROFILE%\.lmstudio\hub\models\qwen\qwen4-35b-a3b\model.yaml
+#   macOS/Linux: ~/.lmstudio/hub/models/qwen/qwen4-35b-a3b/model.yaml
+#
+# Hardware tuning knobs for your machine:
+#   - cpuThreadPoolSize / cpuThreads: benchmark around physical_cores to physical_cores+2
+#     (10 won on an 8c/16t laptop CPU; avoid full hyperthread count like 16).
+#   - --n-cpu-moe: 33 is the sweet spot for 8 GB VRAM (~7.1-7.55 GB used with MTP n-max=2).
+#     If you need extra VRAM headroom on 8 GB, use 34 (~950 MiB free) or omit MTP (~1.3 GB free).
+#     For 12 GB VRAM try 22-26; for 16 GB VRAM try 14-18 (lower = more MoE layers on GPU).
+#
+# Learn more at https://modelyaml.org
+model: qwen/qwen4-35b-a3b
+base:
+  - key: lmstudio-community/qwen4-35b-a3b-gguf
+    sources:
+      - type: huggingface
+        user: lmstudio-community
+        repo: Qwen4-35B-A3B-GGUF
+  - key: lmstudio-community/qwen4-35b-a3b-mlx-4bit
+    sources:
+      - type: huggingface
+        user: lmstudio-community
+        repo: Qwen4-35B-A3B-MLX-4bit
+  - key: lmstudio-community/qwen4-35b-a3b-mlx-6bit
+    sources:
+      - type: huggingface
+        user: lmstudio-community
+        repo: Qwen4-35B-A3B-MLX-6bit
+  - key: lmstudio-community/qwen4-35b-a3b-mlx-8bit
+    sources:
+      - type: huggingface
+        user: lmstudio-community
+        repo: Qwen4-35B-A3B-MLX-8bit
+drafters:
+  - key: radixark/qwen4-35b-a3b-dflash2
+    sources:
+      - type: huggingface
+        user: RadixArk
+        repo: Qwen4-35B-A3B-Dflash2
+    engines:
+      - splash
+metadataOverrides:
+  domain: llm
+  architectures:
+    - qwen4exp
+  compatibilityTypes:
+    - gguf
+    - safetensors
+  paramsStrings:
+    - 35B
+  minMemoryUsageBytes: 21500000000
+  contextLengths:
+    - 1048576
+  vision: true
+  reasoning: true
+  trainedForToolUse: true
+config:
+  load:
+    fields:
+      # Native lazy mmap prevents the 14.08 GB Engram table from bloating RAM or VRAM
+      - key: llm.load.lazyMode
+        value: on
+      - key: llm.load.llama.tryMmap
+        value: true
+      # Critical for 8 GB VRAM + 16K ctx: quantized KV cache + FlashAttention
+      - key: llm.load.llama.flashAttention
+        value: true
+      - key: llm.load.llama.kCacheQuantizationType
+        value:
+          checked: true
+          value: q8_0
+      - key: llm.load.llama.vCacheQuantizationType
+        value:
+          checked: true
+          value: q8_0
+      # Tuned for 8c/16t CPU (beat 6, 8, 12, and 16 threads in hardware sweep)
+      - key: llm.load.llama.cpuThreadPoolSize
+        value: 10
+      # MoE + Engram + MTP offload profile:
+      #   - Disable --mmproj to reclaim ~840 MiB VRAM for text-only coding
+      #   - Keep 100% of attention, DeltaNet SSM, shared experts, KV + 7 MoE layers on GPU (--n-cpu-moe 33)
+      #   - Keep 14.08 GB Engram table on CPU via lazy mmap (-ot per_layer_token_embd=CPU, +2.1 tok/s)
+      #   - Enable native Multi-Token Prediction speculative decoding (draft-mtp, n-max=2, ~78% accept)
+      - key: llm.load.llama.argumentsOverride
+        value:
+          enabled: true
+          excludeAllConfig: false
+          disabledParameters:
+            - "--mmproj"
+          overrideParameters:
+            - key: "--n-gpu-layers"
+              value: "999"
+            - key: "--n-cpu-moe"
+              value: "33"
+            - key: "--load-mode"
+              value: "mmap"
+            - key: "--lazy-mode"
+              value: "on"
+            - key: "--override-tensor"
+              value: "per_layer_token_embd=CPU"
+            - key: "--spec-type"
+              value: "draft-mtp"
+            - key: "--spec-draft-n-max"
+              value: "2"
+  operation:
+    fields:
+      - key: llm.prediction.llama.cpuThreads
+        value: 10
+      - key: llm.prediction.temperature
+        value: 1.0
+      - key: llm.prediction.topKSampling
+        value: 20
+      - key: llm.prediction.topPSampling
+        value:
+          checked: true
+          value: 0.95
+      - key: llm.prediction.minPSampling
+        value:
+          checked: false
+          value: 0.0
+      - key: llm.prediction.repeatPenalty
+        value:
+          checked: false
+          value: 1.0
+      - key: llm.prediction.llama.presencePenalty
+        value:
+          checked: false
+          value: 0.0
+customFields:
+  - key: reasoningEffort
+    displayName: Reasoning Effort
+    description: Controls how much reasoning the model should perform (MCP worker sets 'none' by default and escalates 'minimal' -> 'low' on auto-repair).
+    type: select
+    defaultValue: high
+    options:
+      - value: xhigh
+        label: Extra High
+      - value: high
+        label: High
+      - value: low
+        label: Low
+      - value: "off"
+        label: "Off"
+    effects:
+      - type: setJinjaVariable
+        variable: reasoning_effort
+  - key: enableThinking
+    displayName: Enable Thinking
+    description: Controls whether the model will think before replying. Turned off automatically when Reasoning Effort is Off.
+    type: boolean
+    defaultValue: true
+    effects:
+      - type: setJinjaVariable
+        variable: enable_thinking
+  - key: preserveThinking
+    displayName: Preserve Thinking
+    description: Preserves reasoning content in prior assistant turns.
+    type: boolean
+    defaultValue: true
+    effects:
+      - type: setJinjaVariable
+        variable: preserve_thinking

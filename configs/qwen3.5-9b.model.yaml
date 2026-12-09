@@ -1,0 +1,91 @@
+# Optional companion LM Studio model.yaml profile for Qwen 3.5 9B (Q4) on 8 GB VRAM (~54 tok/s, 32K ctx).
+# Use alongside qwen/qwen4-35b-a3b via scripts/gpu_lease.py when running a fast always-on
+# observer/assistant model that yields VRAM cleanly during heavy coding batches.
+# Place under:
+#   Windows:     %USERPROFILE%\.lmstudio\hub\models\qwen\qwen3.5-9b\model.yaml
+#   macOS/Linux: ~/.lmstudio/hub/models/qwen/qwen3.5-9b/model.yaml
+model: qwen/qwen3.5-9b
+base:
+  - key: lmstudio-community/qwen3.5-9b-gguf
+    sources:
+      - type: huggingface
+        user: lmstudio-community
+        repo: Qwen3.5-9B-GGUF
+  - key: lmstudio-community/qwen3.5-9b-mlx-4bit
+    sources:
+      - type: huggingface
+        user: lmstudio-community
+        repo: Qwen3.5-9B-MLX-4bit
+  - key: lmstudio-community/qwen3.5-9b-mlx-8bit
+    sources:
+      - type: huggingface
+        user: lmstudio-community
+        repo: Qwen3.5-9B-MLX-8bit
+metadataOverrides:
+  domain: llm
+  architectures:
+    - qwen35
+  compatibilityTypes:
+    - gguf
+    - safetensors
+  paramsStrings:
+    - 9B
+  minMemoryUsageBytes: 7000000000
+  contextLengths:
+    - 262144
+  vision: true
+  reasoning: true
+  trainedForToolUse: true
+config:
+  load:
+    fields:
+      # Critical for 8 GB VRAM: disable JIT auto-fit, pin 1 session, quantize KV cache to q8_0
+      - key: llm.load.llama.autoFit
+        value: false
+      - key: llm.load.contextLength
+        value: 32768
+      - key: llm.load.numParallelSessions
+        value: 1
+      - key: llm.load.llama.flashAttention
+        value: true
+      - key: llm.load.llama.kCacheQuantizationType
+        value:
+          checked: true
+          value: q8_0
+      - key: llm.load.llama.vCacheQuantizationType
+        value:
+          checked: true
+          value: q8_0
+  operation:
+    fields:
+      - key: llm.prediction.llama.cpuThreads
+        value: 8
+      - key: llm.prediction.temperature
+        value: 1.0
+      - key: llm.prediction.topKSampling
+        value: 20
+      - key: llm.prediction.topPSampling
+        value:
+          checked: true
+          value: 0.95
+      - key: llm.prediction.minPSampling
+        value:
+          checked: false
+          value: 0
+      - key: llm.prediction.repeatPenalty
+        value:
+          checked: false
+          value: 1.0
+      - key: llm.prediction.llama.presencePenalty
+        value:
+          checked: false
+          value: 0.0
+customFields:
+  - key: enableThinking
+    displayName: Enable Thinking
+    description: Controls whether the model will think before replying
+    type: boolean
+    defaultValue: false
+    effects:
+      - type: setJinjaVariable
+        variable: enable_thinking
